@@ -531,6 +531,15 @@ def synthesize_event(group):
     }
 
 def select_event(events, now, prep_time = PREPARATION_TIME, persistence_time = PERSISTENCE_TIME, extended_threshold = EXTENDED_THRESHOLD):
+    # New Year's Eve, noon onward: all-day events and anything lasting 24 hours
+    # or more are ignored, so only real timed events can hold off the fireworks.
+    nye_afternoon = is_new_years_eve(now) and now.hour >= 12
+    if nye_afternoon:
+        events = [
+            e for e in events
+            if not e["all_day"] and e["end"].unix - e["start"].unix < 24 * 60 * 60
+        ]
+
     timed = [e for e in events if not e["all_day"]]
 
     # Step 1 — Current event: most recently started wins; synthesize same-start group.
@@ -603,6 +612,10 @@ def select_event(events, now, prep_time = PREPARATION_TIME, persistence_time = P
     if next_timed != None and same_day(next_timed["start"], now):
         return next_timed
 
+    # New Year's Eve, noon onward: nothing timed left today, show the fireworks.
+    if nye_afternoon:
+        return None
+
     # No timed event active or upcoming today.
     timed_today_existed = False
     for e in timed:
@@ -623,11 +636,6 @@ def select_event(events, now, prep_time = PREPARATION_TIME, persistence_time = P
         if not timed_today_existed:
             return "EMPTY_DAY"  # zero events ever scheduled today
         return None  # had events but they're all finished
-
-    # Easter egg: on Dec 31, stay on the no-events screen through midnight
-    # instead of jumping ahead to tomorrow's (next year's) first event.
-    if is_new_years_eve(now):
-        return None
 
     # At or after 8 PM: show the first timed event of tomorrow (with synthesis).
     tomorrow = add_seconds(now, 24 * 60 * 60)
